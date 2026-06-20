@@ -5,7 +5,8 @@ import { useAuth } from '../../context/AuthContext';
 import { 
   User, Phone, Mail, MapPin, 
   ArrowLeft, CheckCircle2, AlertCircle, 
-  Save, UserCog, Info, History, CreditCard
+  Save, UserCog, Info, History, CreditCard,
+  Plus, X, Banknote, Receipt
 } from 'lucide-react';
 
 const CustomerUpdate = () => {
@@ -20,8 +21,13 @@ const CustomerUpdate = () => {
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [payingDebt, setPayingDebt] = useState(false);
   const [error, setError] = useState('');
+  const [paymentError, setPaymentError] = useState('');
   const [success, setSuccess] = useState(false);
+  const [paymentSuccess, setPaymentSuccess] = useState(false);
+  const [paymentMethods, setPaymentMethods] = useState([]);
+  const [paymentEntries, setPaymentEntries] = useState([{ method: 'Cash', amount: 0 }]);
 
   const { user: currentUser } = useAuth();
   const navigate = useNavigate();
@@ -29,11 +35,18 @@ const CustomerUpdate = () => {
   useEffect(() => {
     const fetchCustomer = async () => {
       try {
-        const { data } = await axios.get('http://localhost:5000/api/customers', {
-          headers: { Authorization: `Bearer ${currentUser.token}` }
-        });
-        const currentCust = data.find(c => c._id === id);
+        const [customerRes, paymentRes] = await Promise.all([
+          axios.get('http://localhost:5000/api/customers', {
+            headers: { Authorization: `Bearer ${currentUser.token}` }
+          }),
+          axios.get('http://localhost:5000/api/payment-methods', {
+            headers: { Authorization: `Bearer ${currentUser.token}` }
+          })
+        ]);
+        const currentCust = customerRes.data.find(c => c._id === id);
         if (currentCust) setFormData(currentCust);
+        setPaymentMethods(paymentRes.data);
+        setPaymentEntries([{ method: paymentRes.data[0]?.name || 'Cash', amount: 0 }]);
       } catch (err) {
         console.error('Error fetching customer:', err);
         setError('Could not load profile data.');
@@ -63,6 +76,58 @@ const CustomerUpdate = () => {
       setError(err.response?.data?.message || 'Error updating profile');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const totalDebt = Number(formData.totalDebt) || 0;
+  const totalDebtPayment = paymentEntries.reduce((sum, entry) => sum + (parseFloat(entry.amount) || 0), 0);
+  const debtAfterPayment = Math.max(0, totalDebt - totalDebtPayment);
+
+  const addPaymentEntry = () => {
+    setPaymentEntries([...paymentEntries, { method: paymentMethods[0]?.name || 'Cash', amount: 0 }]);
+  };
+
+  const removePaymentEntry = (index) => {
+    if (paymentEntries.length === 1) return;
+    setPaymentEntries(paymentEntries.filter((_, i) => i !== index));
+  };
+
+  const updatePaymentEntry = (index, field, value) => {
+    const updated = [...paymentEntries];
+    updated[index][field] = field === 'amount' ? (parseFloat(value) || 0) : value;
+    setPaymentEntries(updated);
+  };
+
+  const handleDebtPayment = async (e) => {
+    e.preventDefault();
+    setPaymentError('');
+    setPaymentSuccess(false);
+
+    const validPayments = paymentEntries.filter(entry => entry.amount > 0);
+    if (validPayments.length === 0) {
+      setPaymentError('Enter at least one payment amount.');
+      return;
+    }
+
+    if (totalDebtPayment > totalDebt) {
+      setPaymentError('Payment cannot be greater than the current debt.');
+      return;
+    }
+
+    setPayingDebt(true);
+    try {
+      const { data } = await axios.put(`http://localhost:5000/api/customers/${id}/debt-payment`, {
+        paymentDetails: validPayments,
+      }, {
+        headers: { Authorization: `Bearer ${currentUser.token}` }
+      });
+      setFormData(data);
+      setPaymentEntries([{ method: paymentMethods[0]?.name || 'Cash', amount: 0 }]);
+      setPaymentSuccess(true);
+    } catch (err) {
+      setPaymentError(err.response?.data?.message || 'Debt payment failed');
+    } finally {
+      setPayingDebt(false);
     }
   };
 
@@ -182,11 +247,11 @@ const CustomerUpdate = () => {
             <div className="grid grid-cols-2 gap-6 p-6 rounded-3xl bg-slate-950/30 border border-slate-800/40">
                <div>
                   <label className="text-[10px] font-black text-slate-600 uppercase tracking-[0.2em] mb-1 block">Receivable Equity</label>
-                  <div className="text-2xl font-black text-rose-500">${formData.totalDebt.toLocaleString()}</div>
+                  <div className="text-2xl font-black text-rose-500">${totalDebt.toLocaleString()}</div>
                </div>
                <div>
                   <label className="text-[10px] font-black text-slate-600 uppercase tracking-[0.2em] mb-1 block">Incentive XP Balance</label>
-                  <div className="text-2xl font-black text-indigo-400">{formData.loyaltyPoints.toLocaleString()}</div>
+                  <div className="text-2xl font-black text-indigo-400">{(Number(formData.loyaltyPoints) || 0).toLocaleString()}</div>
                </div>
             </div>
 
@@ -208,6 +273,103 @@ const CustomerUpdate = () => {
 
         {/* Sidebar Info Section */}
         <div className="space-y-6">
+          <form onSubmit={handleDebtPayment} className="bg-slate-900 border border-slate-800 rounded-3xl p-8 space-y-6">
+             <div className="flex items-center justify-between">
+               <h3 className="text-lg font-bold text-white flex items-center">
+                 <Receipt size={18} className="mr-3 text-indigo-400" />
+                 Debt Payment
+               </h3>
+               <span className="text-[10px] font-black text-rose-400 uppercase tracking-widest">${totalDebt.toFixed(2)} Due</span>
+             </div>
+
+             {paymentError && (
+              <div className="flex items-center space-x-3 text-rose-400 bg-rose-500/10 border border-rose-500/20 px-4 py-3 rounded-2xl text-xs font-bold">
+                <AlertCircle size={16} />
+                <span>{paymentError}</span>
+              </div>
+            )}
+
+             {paymentSuccess && (
+              <div className="flex items-center space-x-3 text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-4 py-3 rounded-2xl text-xs font-bold">
+                <CheckCircle2 size={16} />
+                <span>Debt payment recorded.</span>
+              </div>
+            )}
+
+             <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <label className="text-[10px] font-black text-indigo-400 uppercase tracking-widest">Payment Methods</label>
+                <button
+                  type="button"
+                  onClick={addPaymentEntry}
+                  disabled={totalDebt <= 0}
+                  className="text-[9px] font-black text-indigo-400 uppercase tracking-widest hover:text-white disabled:opacity-40 transition-colors flex items-center bg-indigo-500/10 px-2 py-1 rounded-lg border border-indigo-500/20"
+                >
+                  <Plus size={10} className="mr-1" /> Add
+                </button>
+              </div>
+
+              {paymentEntries.map((entry, idx) => (
+                <div key={idx} className="flex gap-2 items-center">
+                  <select
+                    className="min-w-0 flex-1 bg-slate-950 border border-slate-800 focus:border-indigo-500 rounded-xl py-2.5 px-3 text-xs text-white outline-none cursor-pointer disabled:opacity-50"
+                    value={entry.method}
+                    disabled={totalDebt <= 0}
+                    onChange={(e) => updatePaymentEntry(idx, 'method', e.target.value)}
+                  >
+                    {paymentMethods.map(pm => (
+                      <option key={pm._id} value={pm.name}>{pm.name}</option>
+                    ))}
+                    {paymentMethods.length === 0 && <option value="Cash">Cash</option>}
+                  </select>
+                  <div className="relative min-w-0 flex-1">
+                    <div className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">
+                      <Banknote size={14} />
+                    </div>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      max={totalDebt}
+                      disabled={totalDebt <= 0}
+                      className="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 rounded-xl py-2.5 pl-9 pr-3 text-white font-black text-sm outline-none transition-all disabled:opacity-50"
+                      placeholder="0.00"
+                      value={entry.amount || ''}
+                      onChange={(e) => updatePaymentEntry(idx, 'amount', e.target.value)}
+                    />
+                  </div>
+                  {paymentEntries.length > 1 && (
+                    <button type="button" onClick={() => removePaymentEntry(idx)} className="p-2 text-slate-600 hover:text-rose-500 transition-colors">
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+              ))}
+             </div>
+
+             <div className="space-y-2 bg-indigo-600/10 p-4 rounded-2xl border border-indigo-500/20">
+               <div className="flex justify-between items-center">
+                 <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Paying Now</p>
+                 <p className="text-lg font-black text-emerald-400">${totalDebtPayment.toFixed(2)}</p>
+               </div>
+               <div className="flex justify-between items-center border-t border-indigo-500/20 pt-2">
+                 <p className="text-[10px] font-black text-rose-400 uppercase tracking-widest">Debt After</p>
+                 <p className="text-lg font-black text-white">${debtAfterPayment.toFixed(2)}</p>
+               </div>
+             </div>
+
+             <button
+              type="submit"
+              disabled={payingDebt || totalDebt <= 0 || totalDebtPayment <= 0}
+              className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-black py-4 rounded-2xl shadow-xl shadow-emerald-500/20 transition-all active:scale-95 flex items-center justify-center gap-3 uppercase tracking-widest text-xs"
+             >
+              {payingDebt ? <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"></span> : <>
+                <CreditCard size={18} />
+                <span>{totalDebt > 0 ? 'Record Payment' : 'No Debt Due'}</span>
+              </>}
+             </button>
+          </form>
+
           <div className="bg-slate-900 border border-slate-800 rounded-3xl p-8 space-y-6 relative group overflow-hidden">
              <UserCog size={64} className="absolute -left-6 -bottom-6 text-indigo-500/5 group-hover:scale-125 transition-transform duration-700 pointer-events-none" />
              <h3 className="text-lg font-bold text-white flex items-center">

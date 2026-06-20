@@ -5,7 +5,8 @@ import {
   TrendingUp, TrendingDown, ShoppingBag, 
   Users, DollarSign, Wallet, AlertTriangle, 
   ArrowUpRight, ArrowDownRight, Package,
-  ShoppingCart, RefreshCw, BarChart3, Clock
+  ShoppingCart, RefreshCw, BarChart3, Clock,
+  Banknote, Smartphone, Landmark, CreditCard
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
@@ -29,6 +30,27 @@ const Dashboard = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  const formatMoney = (value) => `$${(Number(value) || 0).toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+
+  const getPaymentIcon = (type) => {
+    if (type === 'Cash') return Banknote;
+    if (type === 'Bank Transfer') return Landmark;
+    if (type === 'Mobile Money') return Smartphone;
+    if (type === 'Debt') return CreditCard;
+    return Wallet;
+  };
+
+  const getPaymentTone = (type) => {
+    if (type === 'Cash') return 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20';
+    if (type === 'Bank Transfer') return 'text-sky-400 bg-sky-500/10 border-sky-500/20';
+    if (type === 'Mobile Money') return 'text-fuchsia-400 bg-fuchsia-500/10 border-fuchsia-500/20';
+    if (type === 'Debt') return 'text-amber-400 bg-amber-500/10 border-amber-500/20';
+    return 'text-indigo-400 bg-indigo-500/10 border-indigo-500/20';
   };
 
   if (loading) return (
@@ -103,6 +125,63 @@ const Dashboard = () => {
           }`}>
              {stats?.kpis?.lowStockCount} Low Stock Assets
           </div>
+        </div>
+      </div>
+
+      {/* Payment Method Balances */}
+      <div className="bg-slate-900 border border-slate-800 rounded-[32px] p-8 shadow-2xl">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-8">
+          <div>
+            <div className="flex items-center gap-3 mb-2">
+              <Wallet size={20} className="text-emerald-400" />
+              <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Live Payment Balances</span>
+            </div>
+            <h2 className="text-2xl font-black text-white tracking-tight">Payment Method Cashflow</h2>
+            <p className="text-slate-500 text-sm font-medium mt-1">Sales and customer debt payments increase these balances; expenses decrease the selected account.</p>
+          </div>
+          <div className="grid grid-cols-2 gap-3 min-w-full lg:min-w-[360px]">
+            <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4">
+              <p className="text-[10px] font-black text-slate-600 uppercase tracking-widest mb-1">Liquid Balance</p>
+              <p className="text-2xl font-black text-emerald-400">{formatMoney(stats?.kpis?.totalPaymentBalance)}</p>
+            </div>
+            <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4">
+              <p className="text-[10px] font-black text-slate-600 uppercase tracking-widest mb-1">Customer Debt</p>
+              <p className="text-2xl font-black text-amber-400">{formatMoney(stats?.kpis?.totalReceivables)}</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          {(stats?.paymentBalances || []).map((method) => {
+            const Icon = getPaymentIcon(method.type);
+            const tone = getPaymentTone(method.type);
+
+            return (
+              <div key={method._id} className="bg-slate-950/60 border border-slate-800 rounded-2xl p-5 hover:border-indigo-500/30 transition-all group">
+                <div className="flex items-center justify-between mb-6">
+                  <div className={`w-12 h-12 rounded-2xl border flex items-center justify-center ${tone}`}>
+                    <Icon size={22} />
+                  </div>
+                  <span className="text-[9px] font-black text-slate-500 uppercase tracking-widest border border-slate-800 rounded-lg px-2 py-1">
+                    {method.type}
+                  </span>
+                </div>
+                <p className="text-sm font-black text-white uppercase tracking-tight truncate group-hover:text-indigo-300 transition-colors">{method.name}</p>
+                <p className="text-[10px] text-slate-600 font-black uppercase tracking-widest mt-1">{method.accountName}</p>
+                <div className="mt-5 pt-5 border-t border-slate-800/70 flex items-end justify-between gap-3">
+                  <div>
+                    <p className="text-[10px] font-black text-slate-600 uppercase tracking-widest mb-1">Balance</p>
+                    <p className={`text-2xl font-black ${method.type === 'Debt' ? 'text-amber-400' : 'text-white'}`}>
+                      {formatMoney(method.balance)}
+                    </p>
+                  </div>
+                  <Link to="/expenses/create" className="text-[9px] font-black text-slate-500 hover:text-rose-400 uppercase tracking-widest transition-colors">
+                    Expense
+                  </Link>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 

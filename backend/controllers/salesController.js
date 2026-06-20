@@ -4,6 +4,18 @@ const Product = require('../models/Product');
 const Customer = require('../models/Customer');
 const Account = require('../models/Account');
 
+const getPaymentAccount = async (methodName) => {
+  if (!methodName || methodName === 'Credit/Debt') {
+    return Account.findOne({ name: 'Cash' });
+  }
+
+  return Account.findOneAndUpdate(
+    { name: methodName },
+    { $setOnInsert: { name: methodName, type: 'Asset', balance: 0, openingBalance: 0 } },
+    { upsert: true, new: true }
+  );
+};
+
 // Helper: Generate Invoice Number
 const generateInvoiceNo = () => {
   const dateStr = new Date().toISOString().slice(2, 10).replace(/-/g, "");
@@ -94,7 +106,7 @@ const createSale = async (req, res) => {
 
     // 5. Update Accounting (Cash/Payment Method Account)
     for (const payment of paymentDetails) {
-      const account = await Account.findOne({ name: payment.method }) || await Account.findOne({ name: 'Cash' });
+      const account = await getPaymentAccount(payment.method);
       if (account) {
         account.balance += payment.amount;
         account.transactions.push({
@@ -163,7 +175,7 @@ const updateSalePayment = async (req, res) => {
 
     // Update account balances for new payments
     for (const payment of paymentDetails) {
-      const account = await Account.findOne({ name: payment.method }) || await Account.findOne({ name: 'Cash' });
+      const account = await getPaymentAccount(payment.method);
       if (account) {
         // Note: In a production system, we'd reverse old payments first
         // For now, just ensure the payment is tracked

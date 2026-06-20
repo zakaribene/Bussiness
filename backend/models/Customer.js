@@ -29,6 +29,12 @@ const customerSchema = new mongoose.Schema({
       amount: Number,
       date: { type: Date, default: Date.now },
       type: { type: String, enum: ['Incurred', 'Paid'] },
+      paymentDetails: [
+        {
+          method: String,
+          amount: Number,
+        }
+      ],
     }
   ],
   createdAt: {

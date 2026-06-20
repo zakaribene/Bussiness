@@ -3,6 +3,8 @@ const Purchase = require('../models/Purchase');
 const Expense = require('../models/Expense');
 const Product = require('../models/Product');
 const Inventory = require('../models/Inventory');
+const Account = require('../models/Account');
+const PaymentMethod = require('../models/PaymentMethod');
 
 // @desc    Get dashboard KPIs and Chart Data
 // @route   GET /api/dashboard
@@ -23,6 +25,43 @@ const getDashboardStats = async (req, res) => {
 
     // 4. Net Profit (Estimated)
     const netProfit = totalRevenue - totalExpenses - totalPurchaseCost;
+
+    // 4b. Payment method balances
+    const paymentMethods = await PaymentMethod.find({ isActive: true });
+
+    await Promise.all(
+      paymentMethods
+        .filter(method => method.type !== 'Debt')
+        .map(method => Account.findOneAndUpdate(
+          { name: method.name },
+          { $setOnInsert: { name: method.name, type: 'Asset', balance: 0, openingBalance: 0 } },
+          { upsert: true, new: true }
+        ))
+    );
+
+    const accounts = await Account.find({});
+
+    const paymentBalances = paymentMethods.map((method) => {
+      const accountName = method.type === 'Debt' ? 'Debt Account' : method.name;
+      const account = accounts.find(acc => acc.name === accountName);
+
+      return {
+        _id: method._id,
+        name: method.name,
+        type: method.type,
+        details: method.details,
+        accountName,
+        balance: account?.balance || 0,
+      };
+    });
+
+    const totalPaymentBalance = paymentBalances
+      .filter(method => method.type !== 'Debt')
+      .reduce((acc, method) => acc + method.balance, 0);
+
+    const totalReceivables = paymentBalances
+      .filter(method => method.type === 'Debt')
+      .reduce((acc, method) => acc + method.balance, 0);
 
     // 5. Inventory Metrics
     const inventoryItems = await Inventory.find({});
@@ -53,10 +92,13 @@ const getDashboardStats = async (req, res) => {
         totalRevenue,
         totalExpenses,
         netProfit,
+        totalPaymentBalance,
+        totalReceivables,
         lowStockCount,
         totalProducts,
         totalSalesCount: sales.length
       },
+      paymentBalances,
       recentSales,
       topProducts: topProductsPopulated
     });

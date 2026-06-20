@@ -5,7 +5,8 @@ import {
   Plus, Search, Wallet, Landmark, 
   TrendingUp, TrendingDown, ChevronRight, 
   ExternalLink, Layers, RefreshCw, BarChart4,
-  ArrowUpRight, ArrowDownLeft
+  ArrowUpRight, ArrowDownLeft, Banknote,
+  Smartphone, CreditCard
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
@@ -33,6 +34,34 @@ const AccountList = () => {
 
   const totalAssets = accounts.filter(a => a.type === 'Asset').reduce((acc, a) => acc + a.balance, 0);
   const totalIncome = accounts.filter(a => a.type === 'Income').reduce((acc, a) => acc + a.balance, 0);
+  const paymentAccounts = accounts.filter(a => a.isPaymentMethod);
+  const liquidPaymentBalance = paymentAccounts
+    .filter(a => a.paymentMethodType !== 'Debt')
+    .reduce((acc, a) => acc + (Number(a.balance) || 0), 0);
+  const receivableBalance = paymentAccounts
+    .filter(a => a.paymentMethodType === 'Debt')
+    .reduce((acc, a) => acc + (Number(a.balance) || 0), 0);
+
+  const formatMoney = (value) => `$${(Number(value) || 0).toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+
+  const getPaymentIcon = (type) => {
+    if (type === 'Cash') return Banknote;
+    if (type === 'Bank Transfer') return Landmark;
+    if (type === 'Mobile Money') return Smartphone;
+    if (type === 'Debt') return CreditCard;
+    return Wallet;
+  };
+
+  const getPaymentTone = (type) => {
+    if (type === 'Cash') return 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20';
+    if (type === 'Bank Transfer') return 'text-sky-400 bg-sky-500/10 border-sky-500/20';
+    if (type === 'Mobile Money') return 'text-fuchsia-400 bg-fuchsia-500/10 border-fuchsia-500/20';
+    if (type === 'Debt') return 'text-amber-400 bg-amber-500/10 border-amber-500/20';
+    return 'text-indigo-400 bg-indigo-500/10 border-indigo-500/20';
+  };
 
   if (loading) return (
     <div className="flex items-center justify-center min-h-[400px]">
@@ -69,7 +98,7 @@ const AccountList = () => {
              <BarChart4 size={64} />
           </div>
           <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Total Liquid Assets</p>
-          <p className="text-3xl font-black text-white leading-none">${totalAssets.toLocaleString()}</p>
+          <p className="text-3xl font-black text-white leading-none">{formatMoney(totalAssets)}</p>
           <div className="mt-4 flex items-center text-[10px] text-emerald-500 font-bold uppercase tracking-wider">
             <ArrowUpRight size={14} className="mr-1" /> Capital Inflow
           </div>
@@ -80,7 +109,7 @@ const AccountList = () => {
              <TrendingUp size={64} />
           </div>
           <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Gross System Revenue</p>
-          <p className="text-3xl font-black text-white leading-none">${totalIncome.toLocaleString()}</p>
+          <p className="text-3xl font-black text-white leading-none">{formatMoney(totalIncome)}</p>
           <div className="mt-4 flex items-center text-[10px] text-indigo-400 font-bold uppercase tracking-wider">
              <TrendingUp size={14} className="mr-1" /> Revenue Scaling
           </div>
@@ -100,6 +129,58 @@ const AccountList = () => {
                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Real-time Syncing</p>
             </div>
             <p className="text-[11px] text-slate-600 font-medium leading-relaxed uppercase tracking-tighter">Synchronized with MERN backend cluster for maximum consistency.</p>
+        </div>
+      </div>
+
+      {/* Payment Method Balances */}
+      <div className="bg-slate-900 border border-slate-800 rounded-[32px] p-8 shadow-2xl">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-8">
+          <div>
+            <div className="flex items-center gap-3 mb-2">
+              <Wallet size={20} className="text-emerald-400" />
+              <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Payment Method Accounts</span>
+            </div>
+            <h2 className="text-2xl font-black text-white tracking-tight">Live Balances</h2>
+            <p className="text-slate-500 text-sm font-medium mt-1">These balances update from POS sales, customer debt payments, and expenses.</p>
+          </div>
+          <div className="grid grid-cols-2 gap-3 min-w-full lg:min-w-[360px]">
+            <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4">
+              <p className="text-[10px] font-black text-slate-600 uppercase tracking-widest mb-1">Spendable</p>
+              <p className="text-2xl font-black text-emerald-400">{formatMoney(liquidPaymentBalance)}</p>
+            </div>
+            <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4">
+              <p className="text-[10px] font-black text-slate-600 uppercase tracking-widest mb-1">Receivable</p>
+              <p className="text-2xl font-black text-amber-400">{formatMoney(receivableBalance)}</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          {paymentAccounts.map((account) => {
+            const Icon = getPaymentIcon(account.paymentMethodType);
+            const tone = getPaymentTone(account.paymentMethodType);
+
+            return (
+              <div key={account._id} className="bg-slate-950/60 border border-slate-800 rounded-2xl p-5 hover:border-indigo-500/30 transition-all group">
+                <div className="flex items-center justify-between mb-6">
+                  <div className={`w-12 h-12 rounded-2xl border flex items-center justify-center ${tone}`}>
+                    <Icon size={22} />
+                  </div>
+                  <span className="text-[9px] font-black text-slate-500 uppercase tracking-widest border border-slate-800 rounded-lg px-2 py-1">
+                    {account.paymentMethodType}
+                  </span>
+                </div>
+                <p className="text-sm font-black text-white uppercase tracking-tight truncate group-hover:text-indigo-300 transition-colors">{account.paymentMethodName || account.name}</p>
+                <p className="text-[10px] text-slate-600 font-black uppercase tracking-widest mt-1">{account.name}</p>
+                <div className="mt-5 pt-5 border-t border-slate-800/70">
+                  <p className="text-[10px] font-black text-slate-600 uppercase tracking-widest mb-1">Current Balance</p>
+                  <p className={`text-2xl font-black ${account.paymentMethodType === 'Debt' ? 'text-amber-400' : 'text-white'}`}>
+                    {formatMoney(account.balance)}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 
@@ -154,14 +235,14 @@ const AccountList = () => {
                   </td>
                   <td className="px-8 py-6 text-right">
                     <div className="flex flex-col items-end">
-                       <span className="text-xl font-black text-white">${account.balance.toLocaleString()}</span>
+                       <span className="text-xl font-black text-white">{formatMoney(account.balance)}</span>
                        <span className="text-[9px] text-slate-600 font-black uppercase tracking-tighter">Current Position</span>
                     </div>
                   </td>
                   <td className="px-8 py-6 text-center">
                      <div className="flex items-center justify-center text-emerald-400 space-x-1.5">
                         <TrendingUp size={14} />
-                        <span className="text-[10px] font-black tracking-widest uppercase">Active</span>
+                        <span className="text-[10px] font-black tracking-widest uppercase">{account.isPaymentMethod ? 'Payment' : 'Active'}</span>
                      </div>
                   </td>
                   <td className="px-8 py-6 text-right">

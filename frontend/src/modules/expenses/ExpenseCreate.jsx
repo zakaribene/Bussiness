@@ -32,7 +32,7 @@ const ExpenseCreate = () => {
         const { data } = await axios.get('http://localhost:5000/api/accounts', {
           headers: { Authorization: `Bearer ${currentUser.token}` }
         });
-        setAccounts(data.filter(a => a.type === 'Asset'));
+        setAccounts(data.filter(a => a.type === 'Asset' && a.name !== 'Debt Account'));
       } catch (err) {
         console.error('Error fetching accounts:', err);
       } finally {

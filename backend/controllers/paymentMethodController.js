@@ -1,4 +1,5 @@
 const PaymentMethod = require('../models/PaymentMethod');
+const Account = require('../models/Account');
 
 // @desc    Get all active payment methods
 // @route   GET /api/payment-methods
@@ -32,6 +33,13 @@ const createPaymentMethod = async (req, res) => {
   });
 
   if (paymentMethod) {
+    if (type !== 'Debt') {
+      await Account.findOneAndUpdate(
+        { name },
+        { $setOnInsert: { name, type: 'Asset', balance: 0, openingBalance: 0 } },
+        { upsert: true, new: true }
+      );
+    }
     res.status(201).json(paymentMethod);
   } else {
     res.status(400).json({ message: 'Invalid payment method data' });
